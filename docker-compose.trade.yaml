@@ -84,6 +84,12 @@ services:
       - ../integrations:/app/integrations:ro
       - ../stack/certs:/app/certs:ro
 
+  # Same host-port remap for the backend: upstream binds 8000, Trade's stack/ports.yaml
+  # (ed_alpha_api) passes ED_ALPHA_BACKEND_HOST_PORT. Unset (standalone), it stays 8000.
+  backend:
+    ports: !override
+      - "${ED_ALPHA_BACKEND_HOST_PORT:-8000}:8000"
+
   frontend:
     # `!override` (Compose Spec merge tag) is required here, not a plain list:
     # Compose merges `ports:` sequences across -f files by APPENDING, not
