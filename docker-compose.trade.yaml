@@ -145,10 +145,16 @@ services:
     logging: *default-logging
     ports: !override
       - "127.0.0.1:${ED_ALPHA_BACKEND_HOST_PORT:-8000}:8000"
+    # DNS rebinding: the app has no login and checks no Host header. Trade's one allow-list (a single stdlib
+    # file) wraps it: loopback, IP literals, Docker names, plus any name in TRADE_ALLOWED_HOSTS.
+    volumes:
+      - ../integrations/trade_integrations/host_allow.py:/app/trade_host_allow.py:ro
+    command: ["uvicorn", "trade_host_allow:ed_alpha_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     # The app's own default is `*`: any web page open in the browser could read the API. These are the Trade UI's
     # origins (the frontend's port, and the dev and release UI gateway that embeds it); CORS_ALLOW_ORIGINS still wins.
     environment:
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:${ED_ALPHA_FRONTEND_HOST_PORT:-3000},http://127.0.0.1:${ED_ALPHA_FRONTEND_HOST_PORT:-3000},http://localhost:8080,http://127.0.0.1:8080,http://localhost:8090,http://127.0.0.1:8090}
+      TRADE_ALLOWED_HOSTS:
 
   frontend:
     logging: *default-logging
