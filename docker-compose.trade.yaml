@@ -118,6 +118,8 @@ services:
       REQUESTS_CA_BUNDLE: /app/certs/combined-ca-bundle.pem
     volumes:
       - ../integrations:/app/integrations:ro
+      # the adapter's call log resolves its gateway port from this file when EXECUTOR_GATEWAY_PORT is unset
+      - ../stack/ports.yaml:/app/stack/ports.yaml:ro
       - ../stack/certs:/app/certs:ro
 
   # Loopback only, like every container in the Trade stack: upstream publishes the database (default password), the
