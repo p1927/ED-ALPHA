@@ -43,14 +43,21 @@ def download_submissions_archive(url: str, user_agent: str) -> str:
         "Accept": "application/zip",
     }
 
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as temp_file:
-        logging.info("Downloading submissions archive from %s ...", url)
-        with requests.get(url, headers=headers, stream=True, timeout=120) as response:
-            response.raise_for_status()
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    temp_file.write(chunk)
-        temp_path = temp_file.name
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as temp_file:
+            temp_path = temp_file.name
+            logging.info("Downloading submissions archive from %s ...", url)
+            with requests.get(url, headers=headers, stream=True, timeout=120) as response:
+                response.raise_for_status()
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        temp_file.write(chunk)
+    except BaseException:
+        # A partial archive is large and useless: never leave it in /tmp.
+        if temp_path:
+            os.unlink(temp_path)
+        raise
 
     logging.info("Archive saved to %s", temp_path)
     return temp_path
@@ -188,8 +195,9 @@ def main() -> None:
     total_files = 0
     total_filings = 0
 
-    connection = psycopg2.connect(**config["database_config"])
+    connection = None
     try:
+        connection = psycopg2.connect(**config["database_config"])
         batch: List[Tuple[int, str, str, Optional[date], str, Optional[str]]] = []
 
         for total_files, entry in enumerate(iter_submission_entries(archive_path), start=1):
@@ -233,7 +241,8 @@ def main() -> None:
             logging.info("No filings to process.")
 
     finally:
-        connection.close()
+        if connection:
+            connection.close()
         if cleanup_archive and archive_path:
             os.unlink(archive_path)
 
