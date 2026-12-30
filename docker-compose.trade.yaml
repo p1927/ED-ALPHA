@@ -34,6 +34,8 @@
 #   cd /app && python src/score_gdelt_news.py ... \
 #     --scorer-class trade_adapter_article_scorer:TradeAdapterArticleScorer
 #
+# Every service also gets a log size cap (`logging:`, below).
+#
 # What it adds to the `frontend` service, additively:
 #   - remaps the frontend container's HOST port from the 3000 hardcoded in
 #     docker-compose.yaml to ${ED_ALPHA_FRONTEND_HOST_PORT:-3000}. Outside this
@@ -57,8 +59,16 @@
 
 version: "3.9"
 
+# Docker's default json-file log never rotates. Same cap as the Trade stack's docker-compose.stack.yml.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   batch:
+    logging: *default-logging
     environment:
       USER_EMAIL:
       MINIMAX_API_KEY:
@@ -125,16 +135,19 @@ services:
   # Loopback only, like every container in the Trade stack: upstream publishes the database (default password), the
   # unauthenticated API and the UI on every interface. `!override` because Compose appends `ports:` across -f files.
   db:
+    logging: *default-logging
     ports: !override
       - "127.0.0.1:5432:5432"
 
   # Same host-port remap for the backend: upstream binds 8000, Trade's stack/ports.yaml
   # (ed_alpha_api) passes ED_ALPHA_BACKEND_HOST_PORT. Unset (standalone), it stays 8000.
   backend:
+    logging: *default-logging
     ports: !override
       - "127.0.0.1:${ED_ALPHA_BACKEND_HOST_PORT:-8000}:8000"
 
   frontend:
+    logging: *default-logging
     # `!override` (Compose Spec merge tag) is required here, not a plain list:
     # Compose merges `ports:` sequences across -f files by APPENDING, not
     # replacing, so a plain override left the base file's literal "3000:3000"
