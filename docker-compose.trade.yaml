@@ -9,10 +9,11 @@
 #     import `trade_integrations.dataflows.model_adapters` inside the container the
 #     same way it already works host-side (see that file's own docstring and
 #     .claude/backlog/archive/items/2026-09-05-ed-alpha-openrouter-scorer.md).
-#   - the Trade repo's own root .env (one level up), so NVIDIA_API_KEY /
-#     MINIMAX_API_KEY / TRADE_STACK_HUB_DIR / etc. reach the container the same way
-#     every other Trade-stack process picks them up — no need to hand-list adapter
-#     env vars here, and new ones added to catalog.yaml keep working automatically.
+#   - only the Trade root .env variables the scorer reads (the `environment:` list below), never the whole
+#     file: this container processes untrusted web articles and the root .env holds broker and OpenAlgo
+#     secrets. A name with no value passes through from the shell running compose (the Trade scripts source
+#     the root .env: scripts/ed_alpha_env.sh); unset names stay unset, so ed-alpha/.env still applies.
+#     A new adapter env var must be added here (Trade's tests/test_start_ed_alpha_port.py checks it).
 #   - TRADE_INTEGRATIONS_SKIP_APPLY=1, so importing trade_integrations does not also
 #     pull in tradingagents/yfinance/alpaca registration (apply() in
 #     trade_integrations/register.py) — the scorer only needs the model_adapters
@@ -27,24 +28,9 @@
 #     Re-pointing both at the mounted /app/certs/... path fixes this without
 #     touching the real .env or hardcoding a host username into the mount source.
 #
-# Known limitation (live-verified, not a bug in this wiring): the adapter registry's
-# priority-1 provider, minimax-generative, has its own separate transitive dependency
-# on the `tradingagents` submodule several import layers down (generative.py's
-# _call_minimax -> news_hub_bridge.internal.news_distillation -> ... ->
-# news_aggregator/aggregator.py's `from tradingagents.dataflows.config import
-# get_config`), which this override does not mount. Inside this container that import
-# fails and the registry's own failover falls back to nvidia-generative, which works
-# and returns real, sane scores (live-verified) — so TradeAdapterArticleScorer still
-# functions correctly here, just not via its normally-preferred provider. Mounting
-# `tradingagents/` too (plus its own dependency set) would restore parity but is
-# disproportionate for this one isolated batch job; filed as a separate,
-# ed-alpha-independent architecture question rather than expanded here.
-#
-# Usage (from ed-alpha/):
-#   docker compose -f docker-compose.yaml -f docker-compose.trade.yaml \
-#     --profile batch up -d batch
-#   docker compose -f docker-compose.yaml -f docker-compose.trade.yaml \
-#     exec -it batch sh
+# Usage: `make start-ed-alpha` from the Trade root (it sources the root .env; running compose by hand
+# without doing that leaves `batch` without the LLM keys). Then, from ed-alpha/:
+#   docker compose -f docker-compose.yaml -f docker-compose.trade.yaml exec -it batch sh
 #   cd /app && python src/score_gdelt_news.py ... \
 #     --scorer-class trade_adapter_article_scorer:TradeAdapterArticleScorer
 #
@@ -73,10 +59,60 @@ version: "3.9"
 
 services:
   batch:
-    env_file:
-      - .env
-      - ../.env
     environment:
+      USER_EMAIL:
+      MINIMAX_API_KEY:
+      MINIMAX_CN_API_KEY:
+      NVIDIA_API_KEY:
+      MINIMAX_BASE_URL:
+      NSE_BROWSER_AGENT_MODEL:
+      MINIMAX_CONNECT_TIMEOUT_S:
+      MINIMAX_READ_TIMEOUT_S:
+      MINIMAX_DEFAULT_COMPLETION_TOKENS:
+      MINIMAX_DISTILL_MAX_TOKENS:
+      MINIMAX_REASONING_SPLIT:
+      MINIMAX_DISTILL_REASONING_SPLIT:
+      MINIMAX_THINKING_DISABLED:
+      MINIMAX_JSON_THINKING_DISABLED:
+      MINIMAX_MAX_CONCURRENT:
+      MINIMAX_QUEUE_SPACING_S:
+      MINIMAX_OVERFLOW_WAIT_S:
+      MINIMAX_RATE_LIMIT_MAX_RETRIES:
+      MINIMAX_RATE_LIMIT_BASE_WAIT_S:
+      MINIMAX_RATE_LIMIT_MAX_WAIT_S:
+      MINIMAX_TRANSIENT_BASE_WAIT_S:
+      MINIMAX_TRANSIENT_MAX_WAIT_S:
+      LLM_RETRY_DEADLINE_S:
+      LLM_REQUEUE_WAIT_S:
+      MODEL_ADAPTER_OBSERVABILITY:
+      EXECUTOR_GATEWAY_PORT:
+      EXECUTOR_GATEWAY_HOST:
+      EXECUTOR_GATEWAY_URL:
+      EXECUTOR_GATEWAY_BRIDGE_ID:
+      EXECUTOR_GATEWAY_UPSTREAM_BASE_URL:
+      EXECUTOR_GATEWAY_UPSTREAM_PATH:
+      EXECUTOR_GATEWAY_UPSTREAM_MODEL:
+      EXECUTOR_GATEWAY_UPSTREAM_KEY_ENV:
+      EXECUTOR_GATEWAY_LOG_MAX_MB:
+      EXECUTOR_GATEWAY_LOG_RETENTION_DAYS:
+      EXECUTOR_GATEWAY_DAILY_BUDGET_USD:
+      EXECUTOR_GATEWAY_RESERVE_PER_REQUEST_USD:
+      EXECUTOR_GATEWAY_BUDGET_INCLUDES_ADAPTERS:
+      EXECUTOR_GATEWAY_INPUT_USD_PER_1M:
+      EXECUTOR_GATEWAY_OUTPUT_USD_PER_1M:
+      EXECUTOR_GATEWAY_CB_THRESHOLD:
+      EXECUTOR_GATEWAY_CB_COOLDOWN_S:
+      TRADE_STACK_HUB_DIR:
+      TRADE_RATE_LIMIT_DIR:
+      TRADE_LOG_DIR:
+      TRADE_OBSERVABILITY_DIR:
+      TRADE_OBSERVABILITY_ENABLED:
+      TRADE_OBSERVABILITY_EVENTS_PATH:
+      TRADE_OBSERVABILITY_ISSUES_PATH:
+      TRADE_LLM_CASSETTE:
+      TRADE_LLM_CASSETTE_MODE:
+      TRADE_HTTP_DEFAULT_TIMEOUT:
+      STACK_PROFILE:
       TRADE_INTEGRATIONS_SKIP_APPLY: "1"
       SSL_CERT_FILE: /app/certs/combined-ca-bundle.pem
       REQUESTS_CA_BUNDLE: /app/certs/combined-ca-bundle.pem
