@@ -145,6 +145,10 @@ services:
     logging: *default-logging
     ports: !override
       - "127.0.0.1:${ED_ALPHA_BACKEND_HOST_PORT:-8000}:8000"
+    # The app's own default is `*`: any web page open in the browser could read the API. These are the Trade UI's
+    # origins (the frontend's port, and the dev and release UI gateway that embeds it); CORS_ALLOW_ORIGINS still wins.
+    environment:
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:${ED_ALPHA_FRONTEND_HOST_PORT:-3000},http://127.0.0.1:${ED_ALPHA_FRONTEND_HOST_PORT:-3000},http://localhost:8080,http://127.0.0.1:8080,http://localhost:8090,http://127.0.0.1:8090}
 
   frontend:
     logging: *default-logging
